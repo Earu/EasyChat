@@ -738,9 +738,12 @@ if CLIENT then
 
 	function EasyChat.CanUseCEFFeatures()
 		if CEFCodecFixChecked and CEFCodecFixAvailable then return true end -- if someone has the cefcodexfix we're fine
-		if not system.IsWindows() then return false end -- cef is awfully broken on linux/osx
+		if system.IsWindows() then return true end -- windows is fine
+		if system.IsOSX() then return BRANCH == "x86-64" end -- osx doesnt need to be patched, and x86-64 already works with cef
+		if system.IsLinux() then return BRANCH == "unknown" or BRANCH == "dev" end -- linux is fine on main/dev
 
-		return true
+		-- somehow none of the OSes above?? spoofed??
+		return false
 	end
 
 	function EasyChat.RegisterConvar(convar, desc)
@@ -3322,10 +3325,6 @@ if CLIENT then
 	end
 
 	hook.Add("Initialize", TAG, function()
-		if EC_ENABLE:GetBool() then
-			EasyChat.Init()
-		end
-
 		-- we're making this the "default" behavior if people introduce hooks that change this
 		-- it shouldnt prevent it (ex: custom networking with different limits)
 		function GAMEMODE:ECShouldSendMessage(msg)
@@ -3388,7 +3387,23 @@ if CLIENT then
 			return true
 		end
 
-		safe_hook_run("ECPostInitialized")
+		local function init()
+			hook.Remove("CEFCodecFixStatus", TAG)
+			timer.Remove(TAG .. "_CEFCheckTimeout")
+
+			if EC_ENABLE:GetBool() and not (EasyChat.GUI and IsValid(EasyChat.GUI.ChatBox)) then
+				EasyChat.Init()
+			end
+
+			safe_hook_run("ECPostInitialized")
+		end
+
+		if EasyChat.CanUseCEFFeatures() then
+			init()
+		else
+			hook.Add("CEFCodecFixStatus", TAG, init)
+			timer.Create(TAG .. "_CEFCheckTimeout", 5, 1, init)
+		end
 	end)
 end
 
